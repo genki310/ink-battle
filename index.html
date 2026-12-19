@@ -47,7 +47,7 @@ input{font-size:16px;min-height:48px;width:6.5em;border-radius:12px;border:3px s
  <button id="mk">2台対戦：部屋を作る</button>
  <button id="jn">2台対戦：参加する</button>
 </div>
-<div id="qr"><div class="qrg"><div><div id="qrimg"></div><p id="qrlbl"></p></div>
+<div id="qr"><p id="role" style="margin:0 0 8px;font-weight:800;font-size:18px"></p><div class="qrg"><div><div id="qrimg"></div><p id="qrlbl"></p></div>
  <div class="qrc"><button id="scan" class="go">相手のQRを読む</button><video id="vid" playsinline muted></video>
  <p id="netst" aria-live="polite"></p>
  <details><summary>カメラが使えないとき</summary><small>自分のコード</small><textarea id="qrtxt" readonly rows="3"></textarea><button id="copy">コピー</button><small>相手のコードを貼り付け</small><textarea id="qrin" rows="3"></textarea><button id="paste">接続</button></details></div></div>
@@ -393,13 +393,13 @@ function showQR(text,label){
  $('qrimg').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('qrlbl').textContent=label;$('qrtxt').value=text;
 }
 async function hostCreate(){
- openQR();setNet('準備中…');
+ openQR();$('role').textContent='あなたは「親（部屋を作った側）」です';setNet('準備中…');
  const pc=newPC();N.dc=pc.createDataChannel('g');N.dc.onopen=()=>setupRoom('host');
  await pc.setLocalDescription(await pc.createOffer());await iceDone(pc);
  showQR(await pack(pc.localDescription),'① 相手のiPad/iPhoneの標準カメラで、このQRを読み取ってもらってください');
  N.want='answer';setNet('② 相手の画面に新しいQRが出たら、「相手のQRを読む」で読み取ってください。');
 }
-async function guestJoin(){openQR();N.want='offer';$('qrimg').innerHTML='';$('qrlbl').textContent='';setNet('「相手のQRを読む」で、部屋を作った人のQRを読み取ってください。');startScan()}
+async function guestJoin(){openQR();$('role').textContent='あなたは「子（参加する側）」です';N.want='offer';$('qrimg').innerHTML='';$('qrlbl').textContent='';setNet('「相手のQRを読む」で、部屋を作った人のQRを読み取ってください。');startScan()}
 async function gotCode(s){
  try{
   const d=await unpack(s);
@@ -424,7 +424,7 @@ async function startScan(){
  },250);
 }
 function stopScan(){clearInterval(scanTimer);if(scanStream)scanStream.getTracks().forEach(t=>t.stop());scanStream=null;$('vid').style.display='none'}
-function openQR(){leaveNet(true);$('qr').classList.add('on');$('qrimg').innerHTML='';$('qrtxt').value=''}
+function openQR(){leaveNet(true);$('role').textContent='';$('qr').classList.add('on');$('qrimg').innerHTML='';$('qrtxt').value=''}
 function leaveNet(keepPanel){stopScan();clearInterval(N.timer);if(N.room)N.room.leave();N.room=null;if(N.pc)try{N.pc.close()}catch{};N.pc=null;if(!keepPanel)$('qr').classList.remove('on');setNet('')}
 function hostStart(){
  if(!opPeer())return setNet('相手とつながっていません。');
@@ -498,13 +498,14 @@ $('cpu').addEventListener('click',()=>{leaveNet();start()});
 // QRのURLから開かれたとき：招待なら自動で参加、返事なら同じブラウザの「部屋を作った」タブに渡す
 const bc=window.BroadcastChannel?new BroadcastChannel('ink-battle'):null;
 if(bc)bc.onmessage=e=>{const m=e.data||{};if(m.answer&&N.want==='answer'){gotCode(m.answer);bc.postMessage({ok:1})}};
-{const c=codeOf(location.hash);if(c){history.replaceState(null,'',pageURL());
+function handleHash(){const c=codeOf(location.hash);if(c){history.replaceState(null,'',pageURL());
  unpack(c).then(d=>{
-  if(d.type==='offer'){openQR();N.want='offer';gotCode(c)}
+  if(d.type==='offer'){openQR();N.want='offer';$('role').textContent='あなたは「子（参加する側）」です';gotCode(c)}
   else{openQR();setNet('部屋を作ったタブに接続データを渡しています…');let got=false;
    if(bc){bc.addEventListener('message',e=>{if(e.data&&e.data.ok){got=true;setNet('渡しました！部屋を作ったタブに戻ってください（このタブは閉じてOK）。')}});bc.postMessage({answer:c})}
    setTimeout(()=>{if(!got)setNet('部屋を作った画面が見つかりませんでした。部屋を作った画面の「相手のQRを読む」ボタンで読み取ってください。')},2500)}
  }).catch(()=>setNet('QRの内容を読み取れませんでした。'))}}
+handleHash();addEventListener('hashchange',handleHash); // すでに開いているタブでリンクが開かれた場合も処理する
 $('reset').addEventListener('click',()=>{if(busy)return;if(S.mode==='net'){if(N.role==='host')hostStart();else setNet('再戦は部屋を作った人の「最初から」で始まります。')}else start({mode:S.mode})});
 document.querySelectorAll('.pen button').forEach(b=>b.addEventListener('click',()=>{PW=+b.dataset.w;document.querySelectorAll('.pen button').forEach(x=>x.classList.toggle('on',x===b))}));
 loadAI();
