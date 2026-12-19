@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>インク対決</title>
+<meta name="description" content="二人で同じキャンバスに交互に絵を描くお絵描き対戦ゲームのデモ。CPU対戦、1台を交互に渡して遊ぶ2人モード、2台のiPadやiPhoneで同じWi‑Fi内でQRコードを交換して直接つなぐ対戦ができる。プレイヤーと相手に別々のお題が80種類以上からランダムに出され（相手のお題は結果発表まで秘密）、限られたインク量で描き合い、インクが尽きたら端末内で動く画像認識AIがどちらのお題に近いかをパーセントで判定し、ギャル語で辛口講評する。iPadのタッチやペン操作に対応。">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe14d,#2a2340);--ink:light-dark(#1a1a1a,#fff6d6);--pk:#ff3d8b;--bl:#2f6bff;--card:light-dark(#fff,#3a3158)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none;padding:12px max(12px,env(safe-area-inset-left)) 24px}
+main{max-width:1100px;margin:auto;display:grid;gap:12px}
+h1{font:36px/1.05 "Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;font-weight:800;margin:4px 0}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center}
+.side{background:var(--card);border-radius:16px;padding:10px 14px;border:3px solid var(--c)}
+.side b{display:block;font-size:13px;color:var(--c)}.side span{font:26px/1.2 "Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;font-weight:800}
+.meter{height:12px;border-radius:6px;background:light-dark(#eee,#221c36);overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;background:var(--c);transition:width .2s}
+.vs>em{font:28px "Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;font-weight:800;font-style:normal}
+.stage{position:relative;background:#fff;border-radius:18px;border:4px solid var(--ink);overflow:hidden;aspect-ratio:4/3;max-height:68vh;margin:auto;width:100%}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.badge{position:absolute;left:12px;top:12px;background:var(--c);color:#fff;font-weight:800;padding:6px 14px;border-radius:99px;pointer-events:none}
+.turn{position:absolute;left:12px;right:12px;bottom:12px;pointer-events:none}
+.turn .meter{height:10px;background:#0002}
+.bar{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+button{font:800 17px "Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;min-height:48px;padding:0 22px;border-radius:99px;border:3px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+button.go{background:var(--pk);color:#fff;border-color:var(--pk)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid var(--bl);outline-offset:2px}
+#result{display:none;background:var(--card);border-radius:18px;padding:16px 18px;border:4px solid var(--pk)}
+.score{display:flex;height:44px;border-radius:12px;overflow:hidden;font-weight:800;color:#fff}
+.score div{display:flex;align-items:center;padding:0 12px;white-space:nowrap;transition:width .8s}
+#comment{font-size:18px;margin:12px 0 0;white-space:pre-wrap}
+small{opacity:.75;font-size:13px}
+#cover{position:absolute;inset:0;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;font-weight:800;font-size:22px;padding:20px;z-index:2}#cover.on{display:flex}
+.pen{display:flex;border:3px solid var(--ink);border-radius:99px;overflow:hidden}.pen button{border:0;border-radius:0;padding:0 16px}.pen button.on{background:var(--ink);color:var(--bg)}
+.mode{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.join{display:flex;gap:6px}
+input{font-size:16px;min-height:48px;width:6.5em;border-radius:12px;border:3px solid var(--ink);padding:0 10px;background:var(--card);color:var(--ink)}
+#qr{display:none;background:var(--card);border-radius:14px;padding:12px 14px;border:3px dashed var(--bl)}#qr.on{display:block}.qrg{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;align-items:start}#qrimg svg{width:100%;max-width:320px;background:#fff;display:block}#vid{display:none;width:100%;max-width:320px;border-radius:12px;margin-top:8px}textarea{width:100%;font-size:13px}.qrc{display:grid;gap:8px;align-content:start}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<main>
+<header><h1>インク対決</h1><small id="ai" aria-live="polite">判定AIを準備中…</small></header>
+<div class="mode">
+ <button id="cpu">CPUと対戦</button>
+ <button id="pass">1台で交互に（2人）</button>
+ <button id="mk">2台対戦：部屋を作る</button>
+ <button id="jn">2台対戦：参加する</button>
+</div>
+<div id="qr"><div class="qrg"><div><div id="qrimg"></div><p id="qrlbl"></p></div>
+ <div class="qrc"><button id="scan" class="go">相手のQRを読む</button><video id="vid" playsinline muted></video>
+ <p id="netst" aria-live="polite"></p>
+ <details><summary>カメラが使えないとき</summary><small>自分のコード</small><textarea id="qrtxt" readonly rows="3"></textarea><button id="copy">コピー</button><small>相手のコードを貼り付け</small><textarea id="qrin" rows="3"></textarea><button id="paste">接続</button></details></div></div>
+ <small>2台が同じWi‑Fiにいるときに、端末どうしが直接つながります。仲介サーバーは使わず、線の座標・お題・手番は相手の端末にだけ届きます。カメラ映像はQRの読み取りに使うだけで、どこにも送りません。</small>
+</div>
+<div class="vs">
+ <div class="side" style="--c:var(--pk)"><b id="myname">あなたのお題</b><span id="tp">-</span><div class="meter"><i id="mp"></i></div></div>
+ <em>VS</em>
+ <div class="side" style="--c:var(--bl)"><b id="opname">CPUのお題</b><span id="tn">-</span><div class="meter"><i id="mn"></i></div></div>
+</div>
+<div class="stage"><canvas id="cv" width="1000" height="750"></canvas>
+ <div id="cover"><p id="covt"></p><button id="covb" class="go">お題を見て描く</button></div>
+ <div class="badge" id="badge" style="--c:var(--pk)">あなたの番</div>
+ <div class="turn"><div class="meter"><i id="mt" style="--c:var(--pk)"></i></div></div>
+</div>
+<div class="bar">
+ <span class="pen" role="group" aria-label="線の太さ"><button data-w="4">細</button><button data-w="8" class="on">中</button><button data-w="14">太</button></span>
+ <button id="end">ターン終了</button>
+ <button id="judge" class="go" disabled>判定する</button>
+ <button id="reset">最初から</button>
+</div>
+<section id="result">
+ <div class="score"><div id="sp" style="background:var(--pk)"></div><div id="sn" style="background:var(--bl)"></div></div>
+ <p id="comment"></p><small id="note"></small>
+</section>
+</main>
+<script src="ort.wasm.min.js"></script>
+<script src="qrcode.js"></script>
+<script src="jsQR.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), W=1000, H=750, TOTAL=3200, TURN=800, BASEW=8; let PW=8;
+const cv=$('cv'), ctx=cv.getContext('2d');
+const R=Math.PI/180;
+const E=(cx,cy,rx,ry,a=0,b=360)=>{const p=[];for(let t=a;t<=b;t+=15)p.push([cx+rx*Math.cos(t*R),cy+ry*Math.sin(t*R)]);return p};
+const C=(cx,cy,r,a,b)=>E(cx,cy,r,r,a,b);
+const L=(...n)=>{const p=[];for(let i=0;i<n.length;i+=2)p.push([n[i],n[i+1]]);return p};
+const rays=(cx,cy,r1,r2,k)=>Array.from({length:k},(_,i)=>{const a=i*360/k*R;return[[cx+r1*Math.cos(a),cy+r1*Math.sin(a)],[cx+r2*Math.cos(a),cy+r2*Math.sin(a)]]});
+// NPCが描く「お手本」：100x100座標の線の集まり
+const T={
+ 'ねこ':[C(50,55,25),L(30,40,32,18,45,31),L(55,31,68,18,70,40),C(41,52,3),C(59,52,3),L(46,64,50,60,54,64),L(20,58,40,60),L(20,66,40,64),L(80,58,60,60),L(80,66,60,64)],
+ 'いえ':[L(20,50,50,20,80,50),L(25,50,25,90,75,90,75,50),L(42,90,42,68,56,68,56,90),L(62,58,72,58,72,66,62,66,62,58),L(64,32,64,18,71,18,71,39)],
+ 'さかな':[E(45,50,28,15),L(73,50,90,35,90,65,73,50),C(30,46,3),C(40,50,10,-60,60),L(38,36,50,24,60,36)],
+ 'たいよう':[C(50,50,18),...rays(50,50,24,36,8),C(50,52,9,20,160),C(44,46,2),C(56,46,2)],
+ 'き':[L(45,92,45,62),L(55,92,55,62),C(50,42,22),C(32,52,12),C(68,52,12),C(45,38,3),C(58,48,3)],
+ 'くるま':[L(12,70,12,55,30,55,40,40,65,40,75,55,88,58,88,70,12,70),C(32,72,8),C(70,72,8),L(43,55,45,44,62,44,68,55,43,55)],
+ 'はな':[C(50,38,7),...[0,72,144,216,288].map(a=>C(50+13*Math.cos(a*R),38+13*Math.sin(a*R),7)),L(50,46,52,70,50,92),E(60,74,9,4)],
+ 'ロケット':[L(50,10,62,30,62,70,38,70,38,30,50,10),L(38,58,28,74,38,70),L(62,58,72,74,62,70),C(50,38,6),L(44,74,50,90,56,74)],
+ 'ほし':[L(50,10,61,38,92,38,67,56,76,88,50,68,24,88,33,56,8,38,39,38,50,10)],
+ 'ハート':[C(35,38,17,135,360),C(65,38,17,180,405),L(23,50,50,85,77,50)],
+ 'かさ':[C(50,50,38,180,360),L(12,50,88,50),L(50,50,50,85),C(44,85,6,0,180),L(31,50,50,12,69,50)],
+ 'おばけ':[C(50,40,25,180,360),L(25,40,25,80,33,72,41,80,50,72,58,80,66,72,75,80,75,40),C(42,40,3),C(58,40,3),L(44,52,56,52)],
+ 'やま':[L(5,85,35,30,50,55,65,25,95,85,5,85),L(26,47,35,40,42,48),L(57,40,65,33,72,40)],
+ 'くも':[C(30,60,14,90,270),C(45,45,16,180,360),C(65,48,14,200,380),C(76,62,12,270,450),L(30,74,76,74)],
+ 'りんご':[C(50,58,28),L(50,30,52,14),E(62,20,9,4),L(50,30,50,36)],
+ 'ちょうちょ':[L(50,30,50,75),E(36,42,14,12),E(64,42,14,12),E(40,64,10,9),E(60,64,10,9),L(50,30,42,16),L(50,30,58,16)]
+};
+const NAMES=Object.keys(T);
+// プレイヤー用のお題はお手本不要なので、もっと幅広く
+const WORDS=[...NAMES,'いぬ','うさぎ','ぞう','きりん','ペンギン','くじら','たこ','かに','へび','かえる','とり','ライオン','パンダ','くま','ぶた','ひよこ','かめ','かたつむり','おにぎり','ラーメン','ケーキ','アイス','ハンバーガー','すし','バナナ','いちご','ぶどう','スイカ','パン','でんしゃ','ひこうき','じてんしゃ','ふね','バス','UFO','ロボット','おしろ','タワー','はし','とけい','めがね','ぼうし','くつ','スマホ','テレビ','ギター','ピアノ','かぎ','でんきゅう','ゆきだるま','にじ','つき','かみなり','ひまわり','サボテン','きのこ','かぼちゃ','クリスマスツリー','プレゼント','おうかん','けん','たからばこ','ドラゴン','にんじゃ','うちゅうじん','ゆうれい船','かいじゅう'];
+const pick=a=>a[Math.random()*a.length|0];
+let S, busy=false, drawing=null, cur=null;
+const len=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+// ---- CPU：毎ターン描き方を変える ----
+// お手本を「中心・大きさ・回転・左右反転」で変形して線のリストにする
+// CPUの画力（1ゲームごとにランダム）。へたくそ＝線がぐにゃぐにゃ・形が崩れる、上手すぎ＝なめらか＋重ね線や影
+const SK=[
+ {n:'へたくそ',wob:11,dist:.35,drop:.25,off:12,end:.25,sketch:0,hatch:0,w:9},
+ {n:'へたうま',wob:6,dist:.18,drop:.08,off:5,end:.12,sketch:0,hatch:0,w:8},
+ {n:'ふつう',wob:3,dist:.08,drop:0,off:2,end:.04,sketch:.15,hatch:0,w:7},
+ {n:'上手すぎ',wob:1.2,dist:0,drop:0,off:0,end:0,sketch:.6,hatch:1,w:5}];
+function wobble(pts,amp){ // 手書きっぽく、ゆるく曲げる
+ const out=[];let tot=0;for(let i=1;i<pts.length;i++)tot+=len(pts[i-1],pts[i]);if(!tot)return pts;
+ const f1=rnd(1,3),f2=rnd(3,7),p1=rnd(0,6.3),p2=rnd(0,6.3);let acc=0;
+ for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],d=len(a,b),n=Math.max(1,Math.ceil(d/6)),nx=-(b[1]-a[1])/(d||1),ny=(b[0]-a[0])/(d||1);
+  for(let k=0;k<n;k++){const u=k/n,x=a[0]+(b[0]-a[0])*u,y=a[1]+(b[1]-a[1])*u,t=(acc+d*u)/tot*6.283,o=amp*(Math.sin(f1*t+p1)+.45*Math.sin(f2*t+p2));out.push([x+nx*o,y+ny*o])}
+  acc+=d}
+ out.push(pts[pts.length-1]);return out;
+}
+function plan(theme,o){
+ const k=S.skill, s=o.s, ro=o.rot*R, fx=o.flip?-1:1, idx=o.parts||T[theme].map((_,i)=>i);
+ const tf=([x,y])=>{x=(x-50)*fx;y-=50;return[o.cx+(x*Math.cos(ro)-y*Math.sin(ro))*s,o.cy+(x*Math.sin(ro)+y*Math.cos(ro))*s]};
+ const cl=([x,y])=>[Math.max(8,Math.min(W-8,x)),Math.max(8,Math.min(H-8,y))];
+ const res=[];
+ idx.forEach((pi,n)=>{
+  if(n>0&&Math.random()<k.drop)return; // 描き忘れ
+  let st=T[theme][pi]; const xs=st.map(p=>p[0]),ys=st.map(p=>p[1]),mx=(Math.min(...xs)+Math.max(...xs))/2,my=(Math.min(...ys)+Math.max(...ys))/2;
+  const sx=1+rnd(-k.dist,k.dist),sy=1+rnd(-k.dist,k.dist),dx=rnd(-k.off,k.off),dy=rnd(-k.off,k.off);
+  st=st.map(([x,y])=>[mx+(x-mx)*sx+dx,my+(y-my)*sy+dy]);
+  if(st.length>4&&Math.random()<k.end*2)st=Math.random()<.5?st.slice(0,Math.ceil(st.length*(1-k.end))):[...st,...st.slice(1,3)]; // 閉じない・はみ出す
+  let px=wobble(st.map(tf),k.wob).map(cl);res.push(px);
+  if(Math.random()<k.sketch)res.push(wobble(st.map(tf).map(([x,y])=>[x+rnd(-4,4),y+rnd(-4,4)]),k.wob).map(cl)); // 重ね線
+  if(n===0&&k.hatch){ // 影をつける
+   const bx=px.map(p=>p[0]),by=px.map(p=>p[1]),x0=Math.min(...bx),x1=Math.max(...bx),y0=Math.min(...by),y1=Math.max(...by);
+   for(let h=0;h<5;h++){const x=x1-(x1-x0)*(.08+h*.06),y=y0+(y1-y0)*(.55+h*.05);res.push([[x,y],[x-(x1-x0)*.12,y+(y1-y0)*.2]].map(cl))}
+  }
+ });
+ return res.length?res:[T[theme][0].map(tf).map(cl)];
+}
+function npcPlan(){
+ const T0=T[S.op], b=S.box, anc=b&&Math.random()<.75; // 相手の直前の線に重ねて「合成」しにいく
+ const cx=anc?(b[0]+b[2])/2+rnd(-60,60):rnd(200,800), cy=anc?(b[1]+b[3])/2+rnd(-60,60):rnd(180,570);
+ const base={cx,cy,rot:rnd(-25,25),flip:Math.random()<.5};
+ const k=S.npcTurn++, r=Math.random();
+ if(k>0&&S.queue.length&&r<.4)return; // 前のターンの続きを描く
+ if(k>0&&r<.7){ // パーツだけ大きく描いて、絵の一部を乗っ取る
+  const n=T0.length,ps=[...Array(n).keys()].sort(()=>Math.random()-.5).slice(0,2+(Math.random()*2|0));
+  S.queue=plan(S.op,{...base,s:rnd(4,7.5),parts:ps});return;
+ }
+ S.queue=plan(S.op,{...base,s:rnd(3,6.5)}); // 全体を新しい位置・向き・大きさで
+ const first=S.queue.shift(), rest=S.queue.sort(()=>Math.random()-.5); S.queue=[first,...rest];
+}
+function start(o={}){
+ const my=o.my||pick(WORDS); let op=o.op, pool=o.mode==='pass'?WORDS:NAMES; if(!op){op=pick(pool);while(op===my)op=pick(pool)}
+ S={mode:o.mode||'cpu',skill:pick(SK),my,op,ink:{me:TOTAL,op:TOTAL},turn:o.first||'me',left:TURN,drew:false,t:0,queue:[],npcTurn:0,box:null,turnBox:null,mine:[]};
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+ $('tp').textContent=my;$('tn').textContent='？？？';$('result').style.display='none';$('judge').disabled=true;
+ $('opname').textContent=S.mode==='net'?'相手のお題':S.mode==='pass'?'Bさんのお題':'CPUのお題';$('myname').textContent=S.mode==='pass'?'Aさんのお題':'あなたのお題';
+ $('cover').classList.remove('on');
+ ui(); if(S.turn==='op'&&S.mode==='cpu')npc(); if(S.mode==='pass')cover();
+}
+function ui(){
+ if(!S)return;
+ $('mp').style.width=S.ink.me/TOTAL*100+'%';$('mn').style.width=S.ink.op/TOTAL*100+'%';
+ const over=S.turn==='end', c=S.turn==='op'?'var(--bl)':'var(--pk)';
+ $('mt').style.width=(over?0:S.left/TURN)*100+'%';$('mt').style.setProperty('--c',c);
+ const bd=$('badge');bd.style.setProperty('--c',over?'#222':c);
+ bd.textContent=over?(S.mode==='net'?'インク切れ！判定中…':'インク切れ！判定へ'):S.mode==='pass'?(S.turn==='op'?'Bさんの番':'Aさんの番'):S.turn==='op'?(S.mode==='net'?'相手が描いてる…':'CPUが描いてる…'):'あなたの番';
+ $('end').disabled=!canDraw();$('judge').disabled=!over||busy||S.mode==='net';
+ $('judge').style.display=S.mode==='net'?'none':'';
+}
+function seg(a,b,w=PW){ctx.strokeStyle='#1a1a1a';ctx.lineWidth=w;ctx.lineCap=ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}
+function poly(p,w){for(let i=1;i<p.length;i++)seg(p[i-1],p[i],w);if(p.length===1)seg(p[0],p[0],w)}
+function spend(who,d){S.left-=d;S.ink[who]-=d;if(S.ink[who]<1)S.ink[who]=0;if(S.left<1)S.left=0;if(d>0)S.drew=true}
+function grow(p){const b=S.turnBox||(S.turnBox=[p[0],p[1],p[0],p[1]]);b[0]=Math.min(b[0],p[0]);b[1]=Math.min(b[1],p[1]);b[2]=Math.max(b[2],p[0]);b[3]=Math.max(b[3],p[1])}
+function advance(){ // 次の手番を決める（両方のインクが0なら終了）
+ if(S.ink.me<=0&&S.ink.op<=0){S.turn='end';ui();onEnd();return}
+ const w=S.turn==='me'?'op':'me'; S.turn=S.ink[w]>0?w:(w==='me'?'op':'me');
+ S.left=Math.min(TURN,S.ink[S.turn]);S.drew=false;S.t++;ui();
+ if(S.turn==='op'&&S.mode==='cpu')npc();
+ if(S.mode==='pass')cover();
+}
+function next(){ // 自分のターンを終える
+ drawing=null;flush();cur=null;
+ if(S.turnBox)S.box=S.turnBox;S.turnBox=null;
+ if(S.mode==='net')netEndTurn();
+ advance();
+}
+function npc(){
+ npcPlan();let st=null,i=0;
+ const step=()=>{
+  if(S.turn!=='op'||S.mode!=='cpu')return;
+  let budget=14;
+  while(budget>0){
+   if(S.left<=0.5||S.ink.op<=0){ui();if(st&&i<st.length-1)S.queue.unshift(st.slice(i));return setTimeout(advance,350)}
+   if(!st||i>=st.length-1){if(!S.queue.length)npcPlan();if(!S.queue.length)S.queue=plan(S.op,{cx:rnd(200,800),cy:rnd(180,570),s:rnd(3,6),rot:rnd(-25,25),flip:Math.random()<.5});st=S.queue.shift();i=0;continue}
+   const a=st[i],b=st[i+1],d=len(a,b)||1e-6,use=Math.min(d,budget,S.left*BASEW/S.skill.w);
+   const p=[a[0]+(b[0]-a[0])*use/d,a[1]+(b[1]-a[1])*use/d];
+   seg(a,p,S.skill.w);spend('op',use*S.skill.w/BASEW);budget-=use;
+   if(use<d)st[i]=p;else i++;
+  }
+  ui();requestAnimationFrame(step);
+ };
+ setTimeout(step,400);
+}
+// ---- 自分の線：対戦時は少しずつ相手に送る ----
+function flush(){if(cur&&cur.length>1&&S.turn==='me'){if(S.mode==='net')netStroke(cur);cur=[cur[cur.length-1]]}}
+const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]};
+cv.addEventListener('pointerdown',e=>{if(!S||!canDraw())return;cv.setPointerCapture(e.pointerId);drawing=pos(e);seg(drawing,drawing);grow(drawing);cur=[drawing.map(Math.round)]});
+cv.addEventListener('pointermove',e=>{
+ if(!drawing||!canDraw())return;
+ for(const ev of e.getCoalescedEvents?.()||[e]){
+  let p=pos(ev),d=len(drawing,p);if(d<2)continue;
+  const f=PW/BASEW;if(d*f>=S.left){const q=S.left/f/d;p=[drawing[0]+(p[0]-drawing[0])*q,drawing[1]+(p[1]-drawing[1])*q];d=S.left/f}
+  seg(drawing,p);spend(S.turn,d*f);drawing=p;grow(p);cur.push(p.map(Math.round));
+  if(cur.length>=120)flush();
+  if(S.left<=0.5){ui();return next()}
+ }
+ ui();
+});
+const up=()=>{if(drawing){drawing=null;flush();cur=null}};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+$('end').addEventListener('click',()=>{if(canDraw()&&S.drew)next()});
+function canDraw(){return S&&(S.turn==='me'||(S.mode==='pass'&&S.turn==='op'))&&!$('cover').classList.contains('on')}
+// 1台で交互：手番ごとに目隠しして、その人のお題だけ見せる
+function cover(){
+ const a=S.turn==='me';$('tp').textContent='？？？';$('tn').textContent='？？？';
+ $('covt').textContent=(a?'Aさん':'Bさん')+'の番です。'+(a?'Bさん':'Aさん')+'は画面を見ないでね。';
+ $('cover').classList.add('on');ui();
+}
+$('covb').addEventListener('click',()=>{$('cover').classList.remove('on');if(S.turn==='me')$('tp').textContent=S.my;else $('tn').textContent=S.op;ui()});
+$('pass').addEventListener('click',async()=>{if(busy)return;leaveNet();start({mode:'pass'})});
+// ===== 無料判定：ブラウザ内のCLIP（MobileCLIP-S0）で、絵を外部に送らずに％を出す =====
+const KSCALE=24; let EMB=null, sess=null, aiState='loading';
+const setAi=t=>{$('ai').textContent=t};
+async function loadAI(){
+ try{
+  setAi('判定AIを準備中…');
+  const e=await (await fetch('emb.json')).json(); EMB={};
+  for(const k in e){const b=atob(e[k]),v=new Float32Array(b.length);let n=0;for(let i=0;i<b.length;i++){const x=(b.charCodeAt(i)<<24>>24);v[i]=x;n+=x*x}n=Math.sqrt(n);for(let i=0;i<v.length;i++)v[i]/=n;EMB[k]=v}
+  ort.env.wasm.numThreads=1; ort.env.wasm.wasmPaths=new URL('./',location.href).href;
+  const r=await fetch('vision.onnx'),tot=+r.headers.get('content-length')||22876479,rd=r.body.getReader(),parts=[];let got=0;
+  for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;setAi('判定AIを準備中… '+Math.min(99,Math.round(got/tot*100))+'%')}
+  const buf=new Uint8Array(got);let o=0;for(const p of parts){buf.set(p,o);o+=p.length}
+  sess=await ort.InferenceSession.create(buf,{executionProviders:['wasm']});
+  aiState='ready';setAi('判定AI：準備OK（端末内で動作・通信なし）');
+ }catch(err){aiState='fail';setAi('判定AIを読み込めませんでした（ダミー判定になります）');console.log(err)}
+}
+async function clipScore(){
+ const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.drawImage(cv,0,0,256,256);
+ const d=g.getImageData(0,0,256,256).data,px=new Float32Array(3*65536);
+ for(let i=0;i<65536;i++){px[i]=d[i*4]/255;px[65536+i]=d[i*4+1]/255;px[131072+i]=d[i*4+2]/255}
+ const out=await sess.run({pixel_values:new ort.Tensor('float32',px,[1,3,256,256])});
+ const v=out.image_embeds.data;let n=0;for(const x of v)n+=x*x;n=Math.sqrt(n);
+ const sim=k=>{let s=0;for(let i=0;i<v.length;i++)s+=v[i]*EMB[k][i];return s/n};
+ const a=sim(S.my),b=sim(S.op);return 100/(1+Math.exp(-KSCALE*(a-b)));
+}
+// ===== ギャル語講評：％とお題からテンプレートを組み合わせる（無料） =====
+const R1=a=>a[Math.random()*a.length|0];
+function gal(p,pt,nt){
+ const t=p>=80?0:p>=60?1:p>=41?2:p>=21?3:4;
+ const op=[
+  [`は？${p}%とか優勝じゃん。完全に「${pt}」の絵なんだけど、NPCの「${nt}」どこ行ったし。`,`ちょ、${p}%！？圧勝すぎて草。相手の線まで「${pt}」の一部にしちゃってて、それな〜ってなった。`],
+  [`${p}%でまあ勝ちだね。「${pt}」感ちゃんと出てるじゃん、えらい。`,`勝ちは勝ち。でも${p}%って微妙にリードしてるだけだから、調子乗んなし。`],
+  [`${p}%対${100-p}%で、ほぼ引き分けじゃん。「${pt}」と「${nt}」が合体事故起こしてて、もはや新種の生き物。`,`五分五分すぎてウケる。どっちのお題か聞かれても、うちは「わからん」って即答するわ。`],
+  [`${p}%って負けてんじゃん。キャンバスほぼ「${nt}」に乗っ取られてるけど大丈夫そ？`,`「${pt}」描いたつもり？…ごめん、うちには「${nt}」にしか見えんかったわ。`],
+  [`は？${p}%？ほぼ「${nt}」の絵なんだけど。「${pt}」どこ？かくれんぼ中？`,`${p}%は惨敗すぎてぴえん超えてぱおん。NPCに完全にキャンバス持ってかれてるって。`]][t];
+ const mid=[`線の勢いはマジ悪くない。`,`インクの使い方、ちょい雑じゃね？`,`相手の線に上書きするとか策士すぎ。`,`余白の使い方が謎すぎて逆にアート。`,`線がケンカしてて画面がカオス。`,`途中で迷ったのバレバレだよ〜。`];
+ const cl=[`次はもっと攻めてこ？`,`まあ伸びしろしかないってことで。`,`知らんけど、うちは嫌いじゃない。`,`次は本気見せてよね、マジで。`,`以上、辛口審査員からでした〜。`];
+ const ob=[`「${pt}」なら、もっと特徴を盛らないと伝わんないって。`,`ぶっちゃけ「${nt}」の線のほうが目立ってるの、悔しくない？`,`「${pt}」の一番わかりやすいとこ、ちゃんと考えて描いた？`,`この絵SNSに上げたら「何これ」ってコメント100件来るやつ。`,`でも線の重なり方はちょっとエモくて好き。`,`遠目で見たらワンチャンいけてる、近くで見たらアウト。`,`相手の線を利用しよっていう発想はアリ寄りのアリ。`,`線の太さ、もうちょい考えて使い分けたら化けるよ。`];
+ const m=[...mid].sort(()=>Math.random()-.5);
+ return R1(op)+m[0]+R1(ob)+(Math.random()<.6?m[1]:'')+R1(cl);
+}
+function small(){return new Promise(r=>{const c=document.createElement('canvas');c.width=480;c.height=360;c.getContext('2d').drawImage(cv,0,0,480,360);c.toBlob(r,'image/jpeg',.6)})}
+let last=null;
+function show(p,text,note){
+ p=Math.max(0,Math.min(100,Math.round(p)));const n=100-p;last=p;
+ $('result').style.display='block';
+ $('sp').style.width=Math.max(p,12)+'%';$('sn').style.width=Math.max(n,12)+'%';
+ const who=S.mode==='net'?'相手':S.mode==='pass'?'Bさん':'CPU';$('tp').textContent=S.my;
+ $('sp').textContent=(S.mode==='pass'?'Aさん':'あなた')+'「'+S.my+'」 '+p+'%';$('sn').textContent=n+'% '+who+'「'+S.op+'」';
+ $('tn').textContent=S.op;$('comment').textContent=text;$('note').textContent=(note||'')+(S.mode==='cpu'?'　CPUの画力：'+S.skill.n:'');
+ $('badge').textContent='結果発表！';
+ $('result').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+async function judgeLocal(){ // 自分視点の％（端末内CLIP）
+ if(aiState==='loading'){setAi('判定AIの準備を待っています…');while(aiState==='loading')await new Promise(r=>setTimeout(r,300))}
+ return aiState==='ready'?{p:await clipScore(),real:true}:{p:30+Math.random()*40,real:false};
+}
+const NOTE_OK='判定：端末内のCLIP（絵は外部に送信していません）', NOTE_NG='判定AIを読み込めなかったのでダミー判定です。';
+$('judge').addEventListener('click',async()=>{
+ if(busy||S.turn!=='end'||S.mode==='net')return; busy=true;ui();$('judge').textContent='審査中…';
+ try{const r=await judgeLocal();{const q=Math.round(r.p);show(r.p,S.mode==='pass'?'Aさんへ：'+gal(q,S.my,S.op)+'\n\nBさんへ：'+gal(100-q,S.op,S.my):gal(q,S.my,S.op),r.real?NOTE_OK:NOTE_NG)}}
+ finally{busy=false;$('judge').textContent='判定する';ui();}
+});
+function onEnd(){if(S.mode==='net')netOnEnd()}
+// ===== 2台で対戦：QRコードを交換して、同じWi‑Fi内で端末どうしを直接つなぐ（WebRTC・仲介サーバーなし） =====
+const N={room:null,role:null,gid:null,turns:{},sentT:-1,timer:null,res:null,pc:null,dc:null};
+const setNet=t=>{$('netst').textContent=t};
+const opPeer=()=>N.room&&N.room.peers()[0];
+const opPres=()=>opPeer()?.presence||{};
+const emit=(t,d)=>N.room&&N.room.emit(t,d).catch(()=>{});
+const gid8=()=>Math.random().toString(36).slice(2,10);
+// データチャネルを「部屋」として扱う小さなアダプタ
+function makeRoom(dc){
+ const hs={},pl=[];let rp={};const fire=()=>pl.forEach(f=>f());
+ dc.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}if(m.pr&&typeof m.pr==='object'){rp={...rp,...m.pr};fire()}else if(m.t)(hs[m.t]||[]).forEach(f=>f({sameTab:false,data:m.d}))};
+ return{emit:async(t,d)=>{if(dc.readyState==='open')dc.send(JSON.stringify({t,d}))},on:(t,f)=>{(hs[t]=hs[t]||[]).push(f)},
+  presence:async p=>{if(dc.readyState==='open')dc.send(JSON.stringify({pr:p}))},peers:()=>dc.readyState==='open'?[{presence:rp}]:[],onPeers:f=>{pl.push(f)},leave:async()=>{try{dc.close()}catch{}}};
+}
+function setupRoom(role){
+ N.room=makeRoom(N.dc);N.role=role;N.gid=null;N.res=null;
+ N.room.on('g',onMsg);N.room.onPeers(()=>{if(N.role==='host'&&opPres().role==='guest'&&!N.gid)hostStart()});
+ N.room.presence({role,gid:null,seen:-1,res:null});
+ clearInterval(N.timer);N.timer=setInterval(resend,2500);
+ $('qr').classList.remove('on');setNet('相手とつながりました。');
+}
+// SDPを圧縮してQRに載せる
+const b64u=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const ub64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function pack(desc){
+ const txt=desc.type[0]+desc.sdp;
+ if(window.CompressionStream){const u=new Uint8Array(await new Response(new Blob([txt]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());return'IB1'+b64u(u)}
+ return'IB0'+b64u(new TextEncoder().encode(txt));
+}
+async function unpack(s){
+ s=s.trim();let txt;
+ if(s.startsWith('IB1'))txt=await new Response(new Blob([ub64(s.slice(3))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+ else if(s.startsWith('IB0'))txt=new TextDecoder().decode(ub64(s.slice(3)));
+ else throw new Error('code');
+ return{type:txt[0]==='o'?'offer':'answer',sdp:txt.slice(1)};
+}
+function newPC(){
+ if(N.pc)try{N.pc.close()}catch{}
+ const pc=new RTCPeerConnection({iceServers:[]}); // STUN/TURNなし＝外部サーバーと一切通信しない
+ pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed')setNet('つながりませんでした。2台が同じWi‑Fiにいるか確認して、やり直してください。');if(pc.connectionState==='disconnected')setNet('接続が切れました。')};
+ N.pc=pc;return pc;
+}
+const iceDone=pc=>new Promise(r=>{if(pc.iceGatheringState==='complete')return r();const f=()=>{if(pc.iceGatheringState==='complete')r()};pc.addEventListener('icegatheringstatechange',f);setTimeout(r,4000)});
+function showQR(text,label){
+ const q=qrcode(0,'L');q.addData(text);q.make();
+ $('qrimg').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('qrlbl').textContent=label;$('qrtxt').value=text;
+}
+async function hostCreate(){
+ openQR();setNet('準備中…');
+ const pc=newPC();N.dc=pc.createDataChannel('g');N.dc.onopen=()=>setupRoom('host');
+ await pc.setLocalDescription(await pc.createOffer());await iceDone(pc);
+ showQR(await pack(pc.localDescription),'① 相手にこのQRを読み取ってもらってください');
+ N.want='answer';setNet('次に「相手のQRを読む」で、相手に表示されたQRを読み取ってください。');
+}
+async function guestJoin(){openQR();N.want='offer';$('qrimg').innerHTML='';$('qrlbl').textContent='';setNet('「相手のQRを読む」で、部屋を作った人のQRを読み取ってください。');startScan()}
+async function gotCode(s){
+ try{
+  const d=await unpack(s);
+  if(d.type==='offer'&&N.want==='offer'){
+   const pc=newPC();pc.ondatachannel=e=>{N.dc=e.channel;N.dc.onopen=()=>setupRoom('guest')};
+   await pc.setRemoteDescription(d);await pc.setLocalDescription(await pc.createAnswer());await iceDone(pc);
+   showQR(await pack(pc.localDescription),'② 部屋を作った人に、このQRを読み取ってもらってください');N.want=null;setNet('相手が読み取るのを待っています…');
+  }else if(d.type==='answer'&&N.want==='answer'){await N.pc.setRemoteDescription(d);N.want=null;setNet('接続中…')}
+  else setNet('読み取ったQRの順番が違うようです。');
+ }catch(e){setNet('QRを読み取れませんでした。もう一度試してください。')}
+}
+// カメラでQRを読む（映像は端末内で処理するだけで送信しない）
+let scanStream=null,scanTimer=null;
+async function startScan(){
+ try{scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})}catch(e){setNet('カメラを使えません。下の欄に相手のコードを貼り付けても接続できます。');return}
+ const v=$('vid');v.srcObject=scanStream;v.style.display='block';await v.play().catch(()=>{});
+ const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});
+ clearInterval(scanTimer);scanTimer=setInterval(()=>{
+  if(!v.videoWidth)return;c.width=v.videoWidth;c.height=v.videoHeight;g.drawImage(v,0,0);
+  const r=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height);
+  if(r&&/^IB[01]/.test(r.data)){stopScan();gotCode(r.data)}
+ },250);
+}
+function stopScan(){clearInterval(scanTimer);if(scanStream)scanStream.getTracks().forEach(t=>t.stop());scanStream=null;$('vid').style.display='none'}
+function openQR(){leaveNet(true);$('qr').classList.add('on');$('qrimg').innerHTML='';$('qrtxt').value=''}
+function leaveNet(keepPanel){stopScan();clearInterval(N.timer);if(N.room)N.room.leave();N.room=null;if(N.pc)try{N.pc.close()}catch{};N.pc=null;if(!keepPanel)$('qr').classList.remove('on');setNet('')}
+function hostStart(){
+ if(!opPeer())return setNet('相手とつながっていません。');
+ const a=pick(WORDS);let b=pick(WORDS);while(b===a)b=pick(WORDS);
+ N.gid=gid8();N.start={k:'start',gid:N.gid,th:{host:a,guest:b}};N.turns={};N.sentT=-1;N.res=null;
+ N.room.presence({gid:N.gid,seen:-1,res:null});
+ emit('g',N.start);beginNet(N.start);
+}
+function beginNet(m){
+ const me=N.role;start({mode:'net',my:m.th[me],op:m.th[me==='host'?'guest':'host'],first:me==='host'?'me':'op'});
+}
+function netStroke(pts){
+ const t=S.t,tt=N.turns[t]||(N.turns[t]={mine:true,ch:[]});
+ const m={k:'stk',gid:N.gid,t,i:tt.ch.length,p:pts.flat(),w:PW};tt.ch.push(m);emit('g',m);
+}
+function netEndTurn(){
+ const t=S.t,tt=N.turns[t]||(N.turns[t]={mine:true,ch:[]});
+ const ink=N.role==='host'?{h:S.ink.me,g:S.ink.op}:{h:S.ink.op,g:S.ink.me};
+ tt.end={k:'end',gid:N.gid,t,n:tt.ch.length,ink};N.sentT=t;emit('g',tt.end);
+}
+function resend(){
+ if(!N.room||!N.gid)return;
+ const op=opPres();
+ if(N.role==='host'&&N.start&&op.gid!==N.gid)emit('g',N.start);
+ if(N.sentT>=0&&op.gid===N.gid&&(op.seen??-1)<N.sentT){const tt=N.turns[N.sentT];tt.ch.forEach(m=>emit('g',m));emit('g',tt.end)}
+ if(N.res&&N.role==='host'&&op.res!==N.gid)emit('g',N.res);
+}
+function onMsg(msg){
+ if(msg.sameTab||!msg.data||typeof msg.data!=='object')return;
+ const m=msg.data;
+ if(m.k==='start'&&N.role==='guest'){
+  if(m.gid===N.gid||typeof m.gid!=='string'||!m.th||!WORDS.includes(m.th.host)||!WORDS.includes(m.th.guest))return;
+  N.gid=m.gid;N.turns={};N.sentT=-1;N.res=null;N.room.presence({gid:N.gid,seen:-1,res:null});beginNet(m);return;
+ }
+ if(m.gid!==N.gid||!S||S.mode!=='net')return;
+ const t=m.t|0;
+ if(m.k==='stk'){
+  if(t<S.t||!Array.isArray(m.p))return;
+  const tt=N.turns[t]||(N.turns[t]={ch:[]});
+  if(tt.mine||tt.ch[m.i])return;
+  const pts=[];for(let i=0;i+1<m.p.length&&i<600;i+=2)pts.push([+m.p[i]||0,+m.p[i+1]||0]);
+  tt.ch[m.i]=pts;poly(pts,Math.max(2,Math.min(20,+m.w||8)));tryApply(t);
+ }else if(m.k==='end'){
+  const tt=N.turns[t]||(N.turns[t]={ch:[]});if(tt.mine)return;tt.end=m;tryApply(t);
+ }else if(m.k==='res'&&N.role==='guest'&&!N.shown){
+  N.shown=true;N.room.presence({res:N.gid});
+  show(100-(+m.p||50),String(m.cg||''),m.real?'判定：部屋を作った人の端末内のCLIP（絵は外部に送信していません）':NOTE_NG);
+ }
+}
+function tryApply(t){
+ const tt=N.turns[t];
+ if(!tt||!tt.end||t!==S.t||S.turn!=='op')return;
+ for(let i=0;i<tt.end.n;i++)if(!tt.ch[i])return;
+ const k=tt.end.ink, me=N.role==='host'?'h':'g', op=me==='h'?'g':'h';
+ S.ink.me=Math.max(0,Math.min(TOTAL,+k[me]||0));S.ink.op=Math.max(0,Math.min(TOTAL,+k[op]||0));
+ N.room.presence({seen:t});advance();
+}
+async function netOnEnd(){
+ N.shown=false;
+ if(N.role!=='host'){setNet('ホスト端末で判定中…');return}
+ const r=await judgeLocal(),p=Math.round(r.p);
+ N.res={k:'res',gid:N.gid,p,real:r.real,cg:gal(100-p,S.op,S.my)};emit('g',N.res);
+ show(p,gal(p,S.my,S.op),r.real?NOTE_OK:NOTE_NG);
+}
+$('mk').addEventListener('click',hostCreate);
+$('jn').addEventListener('click',guestJoin);
+$('scan').addEventListener('click',startScan);
+$('paste').addEventListener('click',()=>{const v=$('qrin').value;if(v.trim())gotCode(v)});
+$('copy').addEventListener('click',()=>{navigator.clipboard?.writeText($('qrtxt').value).then(()=>setNet('コードをコピーしました。'),()=>{$('qrtxt').select()})});
+$('cpu').addEventListener('click',()=>{leaveNet();start()});
+$('reset').addEventListener('click',()=>{if(busy)return;if(S.mode==='net'){if(N.role==='host')hostStart();else setNet('再戦は部屋を作った人の「最初から」で始まります。')}else start({mode:S.mode})});
+document.querySelectorAll('.pen button').forEach(b=>b.addEventListener('click',()=>{PW=+b.dataset.w;document.querySelectorAll('.pen button').forEach(x=>x.classList.toggle('on',x===b))}));
+loadAI();
+start();
+}
+</script>
+</body></html>
