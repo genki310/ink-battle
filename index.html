@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>インク対決</title>
+<title>Ink-Battle</title>
 <meta name="description" content="二人で同じキャンバスに交互に絵を描くお絵描き対戦ゲームのデモ。CPU対戦、1台を交互に渡して遊ぶ2人モード、2台のiPadやiPhoneで同じWi‑Fi内でQRコードを交換して直接つなぐ対戦ができる。プレイヤーと相手に別々のお題が80種類以上からランダムに出され（相手のお題は結果発表まで秘密）、限られたインク量で描き合い、インクが尽きたら端末内で動く画像認識AIがどちらのお題に近いかをパーセントで判定し、ギャル語で辛口講評する。iPadのタッチやペン操作に対応。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffe14d,#2a2340);--ink:light-dark(#1a1a1a,#fff6d6);--pk:#ff3d8b;--bl:#2f6bff;--card:light-dark(#fff,#3a3158)}
@@ -40,7 +40,7 @@ input{font-size:16px;min-height:48px;width:6.5em;border-radius:12px;border:3px s
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <main>
-<header><h1>インク対決</h1><small id="ai" aria-live="polite">判定AIを準備中…</small></header>
+<header><h1>Ink-Battle</h1><small id="ai" aria-live="polite">判定AIを準備中…</small></header>
 <div class="mode">
  <button id="cpu">CPUと対戦</button>
  <button id="pass">1台で交互に（2人）</button>
@@ -79,7 +79,7 @@ input{font-size:16px;min-height:48px;width:6.5em;border-radius:12px;border:3px s
 <script src="jsQR.js"></script>
 <script>
 {
-const $=i=>document.getElementById(i), W=1000, H=750, TOTAL=3200, TURN=800, BASEW=8; let PW=8;
+const $=i=>document.getElementById(i), W=1000, H=750, TOTAL=4000, TURN=1000, BASEW=8; let PW=8;
 const cv=$('cv'), ctx=cv.getContext('2d');
 const R=Math.PI/180;
 const E=(cx,cy,rx,ry,a=0,b=360)=>{const p=[];for(let t=a;t<=b;t+=15)p.push([cx+rx*Math.cos(t*R),cy+ry*Math.sin(t*R)]);return p};
@@ -148,22 +148,9 @@ function plan(theme,o){
  });
  return res.length?res:[T[theme][0].map(tf).map(cl)];
 }
-function npcPlan(){
- const T0=T[S.op], b=S.box, anc=b&&Math.random()<.75; // 相手の直前の線に重ねて「合成」しにいく
- const cx=anc?(b[0]+b[2])/2+rnd(-60,60):rnd(200,800), cy=anc?(b[1]+b[3])/2+rnd(-60,60):rnd(180,570);
- const base={cx,cy,rot:rnd(-25,25),flip:Math.random()<.5};
- const k=S.npcTurn++, r=Math.random();
- if(k>0&&S.queue.length&&r<.4)return; // 前のターンの続きを描く
- if(k>0&&r<.7){ // パーツだけ大きく描いて、絵の一部を乗っ取る
-  const n=T0.length,ps=[...Array(n).keys()].sort(()=>Math.random()-.5).slice(0,2+(Math.random()*2|0));
-  S.queue=plan(S.op,{...base,s:rnd(4,7.5),parts:ps});return;
- }
- S.queue=plan(S.op,{...base,s:rnd(3,6.5)}); // 全体を新しい位置・向き・大きさで
- const first=S.queue.shift(), rest=S.queue.sort(()=>Math.random()-.5); S.queue=[first,...rest];
-}
 function start(o={}){
  const my=o.my||pick(WORDS); let op=o.op, pool=o.mode==='pass'?WORDS:NAMES; if(!op){op=pick(pool);while(op===my)op=pick(pool)}
- S={mode:o.mode||'cpu',skill:pick(SK),my,op,ink:{me:TOTAL,op:TOTAL},turn:o.first||'me',left:TURN,drew:false,t:0,queue:[],npcTurn:0,box:null,turnBox:null,mine:[]};
+ S={mode:o.mode||'cpu',skill:pick(SK),my,op,ink:{me:TOTAL,op:TOTAL},turn:o.first||'me',left:TURN,drew:false,t:0,queue:[],npcTurn:0,box:null,allBox:null,turnBox:null,mine:[]};
  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
  $('tp').textContent=my;$('tn').textContent='？？？';$('result').style.display='none';$('judge').disabled=true;
  $('opname').textContent=S.mode==='net'?'相手のお題':S.mode==='pass'?'Bさんのお題':'CPUのお題';$('myname').textContent=S.mode==='pass'?'Aさんのお題':'あなたのお題';
@@ -183,7 +170,7 @@ function ui(){
 function seg(a,b,w=PW){ctx.strokeStyle='#1a1a1a';ctx.lineWidth=w;ctx.lineCap=ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}
 function poly(p,w){for(let i=1;i<p.length;i++)seg(p[i-1],p[i],w);if(p.length===1)seg(p[0],p[0],w)}
 function spend(who,d){S.left-=d;S.ink[who]-=d;if(S.ink[who]<1)S.ink[who]=0;if(S.left<1)S.left=0;if(d>0)S.drew=true}
-function grow(p){const b=S.turnBox||(S.turnBox=[p[0],p[1],p[0],p[1]]);b[0]=Math.min(b[0],p[0]);b[1]=Math.min(b[1],p[1]);b[2]=Math.max(b[2],p[0]);b[3]=Math.max(b[3],p[1])}
+function grow(p){const a=S.allBox||(S.allBox=[p[0],p[1],p[0],p[1]]);a[0]=Math.min(a[0],p[0]);a[1]=Math.min(a[1],p[1]);a[2]=Math.max(a[2],p[0]);a[3]=Math.max(a[3],p[1]);const b=S.turnBox||(S.turnBox=[p[0],p[1],p[0],p[1]]);b[0]=Math.min(b[0],p[0]);b[1]=Math.min(b[1],p[1]);b[2]=Math.max(b[2],p[0]);b[3]=Math.max(b[3],p[1])}
 function advance(){ // 次の手番を決める（両方のインクが0なら終了）
  if(S.ink.me<=0&&S.ink.op<=0){S.turn='end';ui();onEnd();return}
  const w=S.turn==='me'?'op':'me'; S.turn=S.ink[w]>0?w:(w==='me'?'op':'me');
@@ -196,23 +183,6 @@ function next(){ // 自分のターンを終える
  if(S.turnBox)S.box=S.turnBox;S.turnBox=null;
  if(S.mode==='net')netEndTurn();
  advance();
-}
-function npc(){
- npcPlan();let st=null,i=0;
- const step=()=>{
-  if(S.turn!=='op'||S.mode!=='cpu')return;
-  let budget=14;
-  while(budget>0){
-   if(S.left<=0.5||S.ink.op<=0){ui();if(st&&i<st.length-1)S.queue.unshift(st.slice(i));return setTimeout(advance,350)}
-   if(!st||i>=st.length-1){if(!S.queue.length)npcPlan();if(!S.queue.length)S.queue=plan(S.op,{cx:rnd(200,800),cy:rnd(180,570),s:rnd(3,6),rot:rnd(-25,25),flip:Math.random()<.5});st=S.queue.shift();i=0;continue}
-   const a=st[i],b=st[i+1],d=len(a,b)||1e-6,use=Math.min(d,budget,S.left*BASEW/S.skill.w);
-   const p=[a[0]+(b[0]-a[0])*use/d,a[1]+(b[1]-a[1])*use/d];
-   seg(a,p,S.skill.w);spend('op',use*S.skill.w/BASEW);budget-=use;
-   if(use<d)st[i]=p;else i++;
-  }
-  ui();requestAnimationFrame(step);
- };
- setTimeout(step,400);
 }
 // ---- 自分の線：対戦時は少しずつ相手に送る ----
 function flush(){if(cur&&cur.length>1&&S.turn==='me'){if(S.mode==='net')netStroke(cur);cur=[cur[cur.length-1]]}}
@@ -265,6 +235,73 @@ async function clipScore(){
  const v=out.image_embeds.data;let n=0;for(const x of v)n+=x*x;n=Math.sqrt(n);
  const sim=k=>{let s=0;for(let i=0;i<v.length;i++)s+=v[i]*EMB[k][i];return s/n};
  const a=sim(S.my),b=sim(S.op);return 100/(1+Math.exp(-KSCALE*(a-b)));
+}
+// ---- CPU：相手の線を「汲み取って」自分のお題に寄せる ----
+// 相手が描いた範囲にお手本の骨格を当てはめ、すでに線がある部分は描かずに活かし、足りない部分だけ描く。
+// 候補をいくつか作り、端末内のCLIPで「自分のお題に一番近づく」候補を選ぶ（通信なし）。
+function fitPlan(box,o={}){
+ const bw=box[2]-box[0],bh=box[3]-box[1],s=Math.max(2.5,Math.min(8,Math.max(bw,bh,120)/80*rnd(.85,1.25)));
+ return plan(S.op,{cx:(box[0]+box[2])/2+rnd(-25,25),cy:(box[1]+box[3])/2+rnd(-25,25),s,rot:rnd(-15,15),flip:Math.random()<.5,...o});
+}
+function dropCovered(q,img){ // 既にインクがある線は描かない＝相手の線を自分の絵の一部として使う
+ return q.filter(st=>{let n=0,c=0;for(let i=0;i<st.length;i+=2){const x=st[i][0]|0,y=st[i][1]|0,k=(y*W+x)*4;n++;if(img[k]<140)c++}return c/n<.45});
+}
+function cut(q,budget){ // ターンのインク分だけ切り出す（評価用）
+ const out=[];let left=budget;
+ for(const st of q){const o=[st[0]];for(let i=1;i<st.length&&left>0;i++){const d=len(st[i-1],st[i]);if(d>left){const u=left/d;o.push([st[i-1][0]+(st[i][0]-st[i-1][0])*u,st[i-1][1]+(st[i][1]-st[i-1][1])*u]);left=0}else{o.push(st[i]);left-=d}}out.push(o);if(left<=0)break}
+ return out;
+}
+async function embed(c){
+ const d=c.getContext('2d').getImageData(0,0,256,256).data,px=new Float32Array(3*65536);
+ for(let i=0;i<65536;i++){px[i]=d[i*4]/255;px[65536+i]=d[i*4+1]/255;px[131072+i]=d[i*4+2]/255}
+ const v=(await sess.run({pixel_values:new ort.Tensor('float32',px,[1,3,256,256])})).image_embeds.data;let n=0;for(const x of v)n+=x*x;n=Math.sqrt(n);
+ return k=>{let s=0;for(let i=0;i<v.length;i++)s+=v[i]*EMB[k][i];return s/n};
+}
+async function planTurn(){
+ const img=ctx.getImageData(0,0,W,H).data, T0=T[S.op];
+ const boxes=[S.box,S.allBox].filter(Boolean); if(!boxes.length)boxes.push([rnd(150,450),rnd(120,300),rnd(550,850),rnd(450,650)]);
+ const cands=[];
+ if(S.queue.length)cands.push(dropCovered(S.queue,img)); // 前のターンの続き
+ for(let i=0;i<6;i++){
+  const b=boxes[i%boxes.length], o={};
+  if(i>=4){o.parts=[...Array(T0.length).keys()].sort(()=>Math.random()-.5).slice(0,Math.max(2,T0.length>>1))}
+  const q=dropCovered(fitPlan(b,o),img);if(q.length)cands.push(q);
+ }
+ const ok=cands.filter(q=>q.length);
+ if(!ok.length){S.queue=fitPlan(boxes[0]);return}
+ if(aiState!=='ready'||ok.length===1){S.queue=ok[0];return}
+ const budget=Math.min(TURN,S.ink.op)*BASEW/S.skill.w, sc=[256/W,256/H];
+ const base=document.createElement('canvas');base.width=base.height=256;base.getContext('2d').drawImage(cv,0,0,256,256);
+ let best=null,bs=-9;
+ for(const q of ok){
+  const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.drawImage(base,0,0);
+  g.strokeStyle='#1a1a1a';g.lineWidth=S.skill.w*.3;g.lineCap=g.lineJoin='round';
+  for(const st of cut(q,budget)){g.beginPath();st.forEach(([x,y],i)=>i?g.lineTo(x*sc[0],y*sc[1]):g.moveTo(x*sc[0],y*sc[1]));g.stroke()}
+  const sim=await embed(c),s=sim(S.op)-.5*sim(S.my);
+  if(s>bs){bs=s;best=q}
+ }
+ S.queue=best;
+}
+function npc(){
+ $('badge').textContent='CPUが考え中…';
+ S.npcTurn++;
+ planTurn().catch(()=>{S.queue=fitPlan(S.box||[200,150,800,600])}).then(()=>{
+ let st=null,i=0;
+ const step=()=>{
+  if(S.turn!=='op'||S.mode!=='cpu')return;
+  let budget=14;
+  while(budget>0){
+   if(S.left<=0.5||S.ink.op<=0){ui();if(st&&i<st.length-1)S.queue.unshift(st.slice(i));return setTimeout(advance,350)}
+   if(!st||i>=st.length-1){if(!S.queue.length)S.queue=fitPlan(S.allBox||[200,150,800,600]);st=S.queue.shift();i=0;continue}
+   const a=st[i],b=st[i+1],d=len(a,b)||1e-6,use=Math.min(d,budget,S.left*BASEW/S.skill.w);
+   const p=[a[0]+(b[0]-a[0])*use/d,a[1]+(b[1]-a[1])*use/d];
+   seg(a,p,S.skill.w);spend('op',use*S.skill.w/BASEW);budget-=use;
+   if(use<d)st[i]=p;else i++;
+  }
+  ui();requestAnimationFrame(step);
+ };
+ ui();setTimeout(step,300);
+ });
 }
 // ===== ギャル語講評：％とお題からテンプレートを組み合わせる（無料） =====
 const R1=a=>a[Math.random()*a.length|0];
@@ -348,7 +385,10 @@ function newPC(){
  N.pc=pc;return pc;
 }
 const iceDone=pc=>new Promise(r=>{if(pc.iceGatheringState==='complete')return r();const f=()=>{if(pc.iceGatheringState==='complete')r()};pc.addEventListener('icegatheringstatechange',f);setTimeout(r,4000)});
+const pageURL=()=>location.origin+location.pathname;
+const codeOf=s=>(String(s).match(/IB[01][A-Za-z0-9_-]+/)||[''])[0];
 function showQR(text,label){
+ text=pageURL()+'#'+text; // 標準カメラで読んでもゲームが開くURLにする（#以降はサーバーに送られない）
  const q=qrcode(0,'L');q.addData(text);q.make();
  $('qrimg').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('qrlbl').textContent=label;$('qrtxt').value=text;
 }
@@ -356,8 +396,8 @@ async function hostCreate(){
  openQR();setNet('準備中…');
  const pc=newPC();N.dc=pc.createDataChannel('g');N.dc.onopen=()=>setupRoom('host');
  await pc.setLocalDescription(await pc.createOffer());await iceDone(pc);
- showQR(await pack(pc.localDescription),'① 相手にこのQRを読み取ってもらってください');
- N.want='answer';setNet('次に「相手のQRを読む」で、相手に表示されたQRを読み取ってください。');
+ showQR(await pack(pc.localDescription),'① 相手のiPad/iPhoneの標準カメラで、このQRを読み取ってもらってください');
+ N.want='answer';setNet('② 相手の画面に新しいQRが出たら、「相手のQRを読む」で読み取ってください。');
 }
 async function guestJoin(){openQR();N.want='offer';$('qrimg').innerHTML='';$('qrlbl').textContent='';setNet('「相手のQRを読む」で、部屋を作った人のQRを読み取ってください。');startScan()}
 async function gotCode(s){
@@ -366,7 +406,7 @@ async function gotCode(s){
   if(d.type==='offer'&&N.want==='offer'){
    const pc=newPC();pc.ondatachannel=e=>{N.dc=e.channel;N.dc.onopen=()=>setupRoom('guest')};
    await pc.setRemoteDescription(d);await pc.setLocalDescription(await pc.createAnswer());await iceDone(pc);
-   showQR(await pack(pc.localDescription),'② 部屋を作った人に、このQRを読み取ってもらってください');N.want=null;setNet('相手が読み取るのを待っています…');
+   showQR(await pack(pc.localDescription),'② 部屋を作った人に、このQRを読み取ってもらってください（向こうの画面の「相手のQRを読む」ボタンで）');N.want=null;setNet('相手が読み取るのを待っています…');
   }else if(d.type==='answer'&&N.want==='answer'){await N.pc.setRemoteDescription(d);N.want=null;setNet('接続中…')}
   else setNet('読み取ったQRの順番が違うようです。');
  }catch(e){setNet('QRを読み取れませんでした。もう一度試してください。')}
@@ -380,7 +420,7 @@ async function startScan(){
  clearInterval(scanTimer);scanTimer=setInterval(()=>{
   if(!v.videoWidth)return;c.width=v.videoWidth;c.height=v.videoHeight;g.drawImage(v,0,0);
   const r=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height);
-  if(r&&/^IB[01]/.test(r.data)){stopScan();gotCode(r.data)}
+  if(r&&codeOf(r.data)){stopScan();gotCode(codeOf(r.data))}
  },250);
 }
 function stopScan(){clearInterval(scanTimer);if(scanStream)scanStream.getTracks().forEach(t=>t.stop());scanStream=null;$('vid').style.display='none'}
@@ -452,9 +492,19 @@ async function netOnEnd(){
 $('mk').addEventListener('click',hostCreate);
 $('jn').addEventListener('click',guestJoin);
 $('scan').addEventListener('click',startScan);
-$('paste').addEventListener('click',()=>{const v=$('qrin').value;if(v.trim())gotCode(v)});
+$('paste').addEventListener('click',()=>{const v=codeOf($('qrin').value);if(v)gotCode(v)});
 $('copy').addEventListener('click',()=>{navigator.clipboard?.writeText($('qrtxt').value).then(()=>setNet('コードをコピーしました。'),()=>{$('qrtxt').select()})});
 $('cpu').addEventListener('click',()=>{leaveNet();start()});
+// QRのURLから開かれたとき：招待なら自動で参加、返事なら同じブラウザの「部屋を作った」タブに渡す
+const bc=window.BroadcastChannel?new BroadcastChannel('ink-battle'):null;
+if(bc)bc.onmessage=e=>{const m=e.data||{};if(m.answer&&N.want==='answer'){gotCode(m.answer);bc.postMessage({ok:1})}};
+{const c=codeOf(location.hash);if(c){history.replaceState(null,'',pageURL());
+ unpack(c).then(d=>{
+  if(d.type==='offer'){openQR();N.want='offer';gotCode(c)}
+  else{openQR();setNet('部屋を作ったタブに接続データを渡しています…');let got=false;
+   if(bc){bc.addEventListener('message',e=>{if(e.data&&e.data.ok){got=true;setNet('渡しました！部屋を作ったタブに戻ってください（このタブは閉じてOK）。')}});bc.postMessage({answer:c})}
+   setTimeout(()=>{if(!got)setNet('部屋を作った画面が見つかりませんでした。部屋を作った画面の「相手のQRを読む」ボタンで読み取ってください。')},2500)}
+ }).catch(()=>setNet('QRの内容を読み取れませんでした。'))}}
 $('reset').addEventListener('click',()=>{if(busy)return;if(S.mode==='net'){if(N.role==='host')hostStart();else setNet('再戦は部屋を作った人の「最初から」で始まります。')}else start({mode:S.mode})});
 document.querySelectorAll('.pen button').forEach(b=>b.addEventListener('click',()=>{PW=+b.dataset.w;document.querySelectorAll('.pen button').forEach(x=>x.classList.toggle('on',x===b))}));
 loadAI();
