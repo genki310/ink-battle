@@ -32,6 +32,8 @@ button:focus-visible{outline:3px solid var(--bl);outline-offset:2px}
 .score div{display:flex;align-items:center;padding:0 12px;white-space:nowrap;transition:width .8s}
 #comment{font-size:18px;margin:12px 0 0;white-space:pre-wrap}
 small{opacity:.75;font-size:13px}
+label{display:flex;gap:6px;align-items:center;font-weight:800}select{font-size:16px;min-height:44px;border-radius:12px;border:3px solid var(--ink);background:var(--card);color:var(--ink);padding:0 8px}
+.tc{position:absolute;right:12px;top:12px;background:#222;color:#fff;font-weight:800;padding:6px 14px;border-radius:99px;pointer-events:none}
 #cover{position:absolute;inset:0;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;font-weight:800;font-size:22px;padding:20px;z-index:2}#cover.on{display:flex}
 .pen{display:flex;border:3px solid var(--ink);border-radius:99px;overflow:hidden}.pen button{border:0;border-radius:0;padding:0 16px}.pen button.on{background:var(--ink);color:var(--bg)}
 .mode{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.join{display:flex;gap:6px}
@@ -41,6 +43,10 @@ input{font-size:16px;min-height:48px;width:6.5em;border-radius:12px;border:3px s
 </style></head><body>
 <main>
 <header><h1>Ink-Battle</h1><small id="ai" aria-live="polite">判定AIを準備中…</small></header>
+<div class="mode">
+ <label>ターン数（1人）<select id="setT"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+ <label>インク量（1人）<select id="setI"><option value="2000">少なめ</option><option value="3000">やや少なめ</option><option value="4000" selected>ふつう</option><option value="6000">多め</option><option value="8000">たっぷり</option></select></label>
+</div>
 <div class="mode">
  <button id="cpu">CPUと対戦</button>
  <button id="pass">1台で交互に（2人）</button>
@@ -60,6 +66,7 @@ input{font-size:16px;min-height:48px;width:6.5em;border-radius:12px;border:3px s
 </div>
 <div class="stage"><canvas id="cv" width="1000" height="750"></canvas>
  <div id="cover"><p id="covt"></p><button id="covb" class="go">お題を見て描く</button></div>
+ <div class="tc" id="tc"></div>
  <div class="badge" id="badge" style="--c:var(--pk)">あなたの番</div>
  <div class="turn"><div class="meter"><i id="mt" style="--c:var(--pk)"></i></div></div>
 </div>
@@ -79,7 +86,7 @@ input{font-size:16px;min-height:48px;width:6.5em;border-radius:12px;border:3px s
 <script src="jsQR.js"></script>
 <script>
 {
-const $=i=>document.getElementById(i), W=1000, H=750, TOTAL=4000, TURN=1000, BASEW=8; let PW=8;
+const $=i=>document.getElementById(i), W=1000, H=750, BASEW=8; let PW=8;
 const cv=$('cv'), ctx=cv.getContext('2d');
 const R=Math.PI/180;
 const E=(cx,cy,rx,ry,a=0,b=360)=>{const p=[];for(let t=a;t<=b;t+=15)p.push([cx+rx*Math.cos(t*R),cy+ry*Math.sin(t*R)]);return p};
@@ -116,7 +123,7 @@ const rnd=(a,b)=>a+Math.random()*(b-a);
 // お手本を「中心・大きさ・回転・左右反転」で変形して線のリストにする
 // CPUの画力（1ゲームごとにランダム）。へたくそ＝線がぐにゃぐにゃ・形が崩れる、上手すぎ＝なめらか＋重ね線や影
 const SK=[
- {n:'へたくそ',wob:11,dist:.35,drop:.25,off:12,end:.25,sketch:0,hatch:0,w:9},
+ {n:'へたくそ',wob:8,dist:.35,drop:.25,off:12,end:.25,sketch:0,hatch:0,w:9},
  {n:'へたうま',wob:6,dist:.18,drop:.08,off:5,end:.12,sketch:0,hatch:0,w:8},
  {n:'ふつう',wob:3,dist:.08,drop:0,off:2,end:.04,sketch:.15,hatch:0,w:7},
  {n:'上手すぎ',wob:1.2,dist:0,drop:0,off:0,end:0,sketch:.6,hatch:1,w:5}];
@@ -150,7 +157,8 @@ function plan(theme,o){
 }
 function start(o={}){
  const my=o.my||pick(WORDS); let op=o.op, pool=o.mode==='pass'?WORDS:NAMES; if(!op){op=pick(pool);while(op===my)op=pick(pool)}
- S={mode:o.mode||'cpu',skill:pick(SK),my,op,ink:{me:TOTAL,op:TOTAL},turn:o.first||'me',left:TURN,drew:false,t:0,queue:[],npcTurn:0,box:null,allBox:null,turnBox:null,mine:[]};
+ const turns=o.turns||+$('setT').value||4,total=o.total||+$('setI').value||4000;
+ S={mode:o.mode||'cpu',skill:pick(SK),my,op,turns,total,done:{me:0,op:0},ink:{me:total,op:total},turn:o.first||'me',left:total/turns,tb:total/turns,fit:null,drew:false,t:0,queue:[],npcTurn:0,box:null,allBox:null,turnBox:null,mine:[]};
  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
  $('tp').textContent=my;$('tn').textContent='？？？';$('result').style.display='none';$('judge').disabled=true;
  $('opname').textContent=S.mode==='net'?'相手のお題':S.mode==='pass'?'Bさんのお題':'CPUのお題';$('myname').textContent=S.mode==='pass'?'Aさんのお題':'あなたのお題';
@@ -159,11 +167,12 @@ function start(o={}){
 }
 function ui(){
  if(!S)return;
- $('mp').style.width=S.ink.me/TOTAL*100+'%';$('mn').style.width=S.ink.op/TOTAL*100+'%';
+ $('mp').style.width=S.ink.me/S.total*100+'%';$('mn').style.width=S.ink.op/S.total*100+'%';
+ $('tc').textContent=S.turn==='end'?'終了':'ターン '+(S.done.me+S.done.op+1)+' / '+S.turns*2;
  const over=S.turn==='end', c=S.turn==='op'?'var(--bl)':'var(--pk)';
- $('mt').style.width=(over?0:S.left/TURN)*100+'%';$('mt').style.setProperty('--c',c);
+ $('mt').style.width=(over?0:S.left/S.tb)*100+'%';$('mt').style.setProperty('--c',c);
  const bd=$('badge');bd.style.setProperty('--c',over?'#222':c);
- bd.textContent=over?(S.mode==='net'?'インク切れ！判定中…':'インク切れ！判定へ'):S.mode==='pass'?(S.turn==='op'?'Bさんの番':'Aさんの番'):S.turn==='op'?(S.mode==='net'?'相手が描いてる…':'CPUが描いてる…'):'あなたの番';
+ bd.textContent=over?(S.mode==='net'?'対戦終了！判定中…':'対戦終了！判定へ'):S.mode==='pass'?(S.turn==='op'?'Bさんの番':'Aさんの番'):S.turn==='op'?(S.mode==='net'?'相手が描いてる…':'CPUが描いてる…'):'あなたの番';
  $('end').disabled=!canDraw();$('judge').disabled=!over||busy||S.mode==='net';
  $('judge').style.display=S.mode==='net'?'none':'';
 }
@@ -171,10 +180,12 @@ function seg(a,b,w=PW){ctx.strokeStyle='#1a1a1a';ctx.lineWidth=w;ctx.lineCap=ctx
 function poly(p,w){for(let i=1;i<p.length;i++)seg(p[i-1],p[i],w);if(p.length===1)seg(p[0],p[0],w)}
 function spend(who,d){S.left-=d;S.ink[who]-=d;if(S.ink[who]<1)S.ink[who]=0;if(S.left<1)S.left=0;if(d>0)S.drew=true}
 function grow(p){const a=S.allBox||(S.allBox=[p[0],p[1],p[0],p[1]]);a[0]=Math.min(a[0],p[0]);a[1]=Math.min(a[1],p[1]);a[2]=Math.max(a[2],p[0]);a[3]=Math.max(a[3],p[1]);const b=S.turnBox||(S.turnBox=[p[0],p[1],p[0],p[1]]);b[0]=Math.min(b[0],p[0]);b[1]=Math.min(b[1],p[1]);b[2]=Math.max(b[2],p[0]);b[3]=Math.max(b[3],p[1])}
-function advance(){ // 次の手番を決める（両方のインクが0なら終了）
- if(S.ink.me<=0&&S.ink.op<=0){S.turn='end';ui();onEnd();return}
- const w=S.turn==='me'?'op':'me'; S.turn=S.ink[w]>0?w:(w==='me'?'op':'me');
- S.left=Math.min(TURN,S.ink[S.turn]);S.drew=false;S.t++;ui();
+function advance(){ // 次の手番を決める（2人とも規定ターンを終えるか、インクが尽きたら終了）
+ if(S.turn==='me'||S.turn==='op')S.done[S.turn]++;
+ const can=w=>S.done[w]<S.turns&&S.ink[w]>0, w=S.turn==='me'?'op':'me';
+ if(!can('me')&&!can('op')){S.turn='end';ui();onEnd();return}
+ S.turn=can(w)?w:(w==='me'?'op':'me');
+ S.left=S.tb=S.ink[S.turn]/(S.turns-S.done[S.turn]);S.drew=false;S.t++;ui();
  if(S.turn==='op'&&S.mode==='cpu')npc();
  if(S.mode==='pass')cover();
 }
@@ -236,17 +247,41 @@ async function clipScore(){
  const sim=k=>{let s=0;for(let i=0;i<v.length;i++)s+=v[i]*EMB[k][i];return s/n};
  const a=sim(S.my),b=sim(S.op);return 100/(1+Math.exp(-KSCALE*(a-b)));
 }
-// ---- CPU：相手の線を「汲み取って」自分のお題に寄せる ----
-// 相手が描いた範囲にお手本の骨格を当てはめ、すでに線がある部分は描かずに活かし、足りない部分だけ描く。
-// 候補をいくつか作り、端末内のCLIPで「自分のお題に一番近づく」候補を選ぶ（通信なし）。
+// ---- CPU：相手の線を「利用して」自分のお題の絵に仕立てる ----
+// 1) キャンバスの線を格子にして、2) お手本の形を数百通り（位置・大きさ・角度・反転）当ててみて、
+// 相手の線と一番よく重なる置き方を探す。3) 重なった部分は相手の線をそのまま使い、欠けている所だけ描き足す。
+// 4) 最後に上位の候補を端末内CLIPで比べ、自分のお題に一番近づくものを選ぶ（通信なし）。
+const GW=250,GH=188;
+function inkGrid(){
+ const img=ctx.getImageData(0,0,W,H).data,g=new Uint8Array(GW*GH),near=new Uint8Array(GW*GH);let cells=0;
+ for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){let d=0;for(let yy=0;yy<4&&!d;yy++){const py=y*4+yy;if(py>=H)break;for(let xx=0;xx<4;xx++){if(img[(py*W+x*4+xx)*4]<140){d=1;break}}}if(d){g[y*GW+x]=1;cells++}}
+ for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(g[y*GW+x])for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<GW&&Y<GH&&dx*dx+dy*dy<=10)near[Y*GW+X]=1}
+ return{g,near,cells};
+}
+const onInk=(G,x,y,m='near')=>{const X=x/4|0,Y=y/4|0;return X>=0&&Y>=0&&X<GW&&Y<GH&&G[m][Y*GW+X]===1};
+function tplPts(theme){const out=[];for(const st of T[theme])for(let i=1;i<st.length;i++){const a=st[i-1],b=st[i],n=Math.max(1,Math.ceil(len(a,b)/2.5));for(let k=0;k<n;k++)out.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}return out}
+function tfPt(o,[x,y]){x=(x-50)*(o.flip?-1:1);y-=50;const r=o.rot*R;return[o.cx+(x*Math.cos(r)-y*Math.sin(r))*o.s,o.cy+(x*Math.sin(r)+y*Math.cos(r))*o.s]}
+function fitScore(o,pts,G){
+ let hit=0,out=0;for(const p of pts){const[x,y]=tfPt(o,p);if(x<8||y<8||x>W-8||y>H-8){out++;continue}if(onInk(G,x,y))hit++}
+ const f=hit/pts.length;return f*.7+.25*Math.min(1,hit/(G.cells*.6+1))+.06*o.s/8-out/pts.length*1.5; // 大きめに当てはめて相手の線を骨格に使う
+}
+function searchFits(G){ // 重なりが大きい置き方を探す
+ const pts=tplPts(S.op),b=S.allBox||[300,200,700,550],res=[];
+ const rand=()=>({cx:rnd(b[0]-80,b[2]+80),cy:rnd(b[1]-80,b[3]+80),s:rnd(2.5,8),rot:rnd(-40,40),flip:Math.random()<.5});
+ for(let i=0;i<400;i++){const o=rand();res.push([fitScore(o,pts,G),o])}
+ res.sort((a,b)=>b[0]-a[0]);const top=res.slice(0,8);
+ for(const t of top)for(let k=0;k<30;k++){const o={...t[1],cx:t[1].cx+rnd(-20,20),cy:t[1].cy+rnd(-20,20),s:Math.max(2.5,Math.min(8,t[1].s*rnd(.92,1.08))),rot:t[1].rot+rnd(-6,6)};const s=fitScore(o,pts,G);if(s>t[0]){t[0]=s;t[1]=o}}
+ return top.sort((a,b)=>b[0]-a[0]);
+}
+function missingOnly(q,G){ // 相手の線と重なる所は描かない（＝相手の線を自分の絵として使う）
+ const out=[];for(const st of q){let run=[];for(const p of st){if(onInk(G,p[0],p[1],'g')){if(run.length>1)out.push(run);run=[]}else run.push(p)}if(run.length>1)out.push(run)}
+ return out;
+}
 function fitPlan(box,o={}){
  const bw=box[2]-box[0],bh=box[3]-box[1],s=Math.max(2.5,Math.min(8,Math.max(bw,bh,120)/80*rnd(.85,1.25)));
  return plan(S.op,{cx:(box[0]+box[2])/2+rnd(-25,25),cy:(box[1]+box[3])/2+rnd(-25,25),s,rot:rnd(-15,15),flip:Math.random()<.5,...o});
 }
-function dropCovered(q,img){ // 既にインクがある線は描かない＝相手の線を自分の絵の一部として使う
- return q.filter(st=>{let n=0,c=0;for(let i=0;i<st.length;i+=2){const x=st[i][0]|0,y=st[i][1]|0,k=(y*W+x)*4;n++;if(img[k]<140)c++}return c/n<.45});
-}
-function cut(q,budget){ // ターンのインク分だけ切り出す（評価用）
+function cut(q,budget){
  const out=[];let left=budget;
  for(const st of q){const o=[st[0]];for(let i=1;i<st.length&&left>0;i++){const d=len(st[i-1],st[i]);if(d>left){const u=left/d;o.push([st[i-1][0]+(st[i][0]-st[i-1][0])*u,st[i-1][1]+(st[i][1]-st[i-1][1])*u]);left=0}else{o.push(st[i]);left-=d}}out.push(o);if(left<=0)break}
  return out;
@@ -258,32 +293,25 @@ async function embed(c){
  return k=>{let s=0;for(let i=0;i<v.length;i++)s+=v[i]*EMB[k][i];return s/n};
 }
 async function planTurn(){
- const img=ctx.getImageData(0,0,W,H).data, T0=T[S.op];
- const boxes=[S.box,S.allBox].filter(Boolean); if(!boxes.length)boxes.push([rnd(150,450),rnd(120,300),rnd(550,850),rnd(450,650)]);
- const cands=[];
- if(S.queue.length)cands.push(dropCovered(S.queue,img)); // 前のターンの続き
- for(let i=0;i<6;i++){
-  const b=boxes[i%boxes.length], o={};
-  if(i>=4){o.parts=[...Array(T0.length).keys()].sort(()=>Math.random()-.5).slice(0,Math.max(2,T0.length>>1))}
-  const q=dropCovered(fitPlan(b,o),img);if(q.length)cands.push(q);
+ const G=inkGrid(),cands=[];
+ if(S.queue.length&&S.fit){const q=missingOnly(S.queue,G);if(q.length)cands.push({q,o:S.fit})} // 前のターンの続き
+ for(const[,o]of searchFits(G).slice(0,5)){const q=missingOnly(plan(S.op,o),G);if(q.length)cands.push({q,o})}
+ if(!cands.length){const o={cx:rnd(250,750),cy:rnd(200,550),s:rnd(3,6),rot:rnd(-20,20),flip:false};cands.push({q:plan(S.op,o),o})}
+ let best=cands[0];
+ if(aiState==='ready'&&cands.length>1){
+  const budget=S.left*BASEW/S.skill.w,sc=[256/W,256/H],base=document.createElement('canvas');base.width=base.height=256;base.getContext('2d').drawImage(cv,0,0,256,256);
+  let bs=-9;
+  for(const c of cands){
+   const k=document.createElement('canvas');k.width=k.height=256;const g=k.getContext('2d');g.drawImage(base,0,0);
+   g.strokeStyle='#1a1a1a';g.lineWidth=S.skill.w*.3;g.lineCap=g.lineJoin='round';
+   for(const st of cut(c.q,budget)){g.beginPath();st.forEach(([x,y],i)=>i?g.lineTo(x*sc[0],y*sc[1]):g.moveTo(x*sc[0],y*sc[1]));g.stroke()}
+   const sim=await embed(k),s=sim(S.op)-.5*sim(S.my);if(s>bs){bs=s;best=c}
+  }
  }
- const ok=cands.filter(q=>q.length);
- if(!ok.length){S.queue=fitPlan(boxes[0]);return}
- if(aiState!=='ready'||ok.length===1){S.queue=ok[0];return}
- const budget=Math.min(TURN,S.ink.op)*BASEW/S.skill.w, sc=[256/W,256/H];
- const base=document.createElement('canvas');base.width=base.height=256;base.getContext('2d').drawImage(cv,0,0,256,256);
- let best=null,bs=-9;
- for(const q of ok){
-  const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.drawImage(base,0,0);
-  g.strokeStyle='#1a1a1a';g.lineWidth=S.skill.w*.3;g.lineCap=g.lineJoin='round';
-  for(const st of cut(q,budget)){g.beginPath();st.forEach(([x,y],i)=>i?g.lineTo(x*sc[0],y*sc[1]):g.moveTo(x*sc[0],y*sc[1]));g.stroke()}
-  const sim=await embed(c),s=sim(S.op)-.5*sim(S.my);
-  if(s>bs){bs=s;best=q}
- }
- S.queue=best;
+ S.queue=best.q;S.fit=best.o;
 }
 function npc(){
- $('badge').textContent='CPUが考え中…';
+ $('badge').textContent='CPUが作戦を考え中…';
  S.npcTurn++;
  planTurn().catch(()=>{S.queue=fitPlan(S.box||[200,150,800,600])}).then(()=>{
  let st=null,i=0;
@@ -292,7 +320,7 @@ function npc(){
   let budget=14;
   while(budget>0){
    if(S.left<=0.5||S.ink.op<=0){ui();if(st&&i<st.length-1)S.queue.unshift(st.slice(i));return setTimeout(advance,350)}
-   if(!st||i>=st.length-1){if(!S.queue.length)S.queue=fitPlan(S.allBox||[200,150,800,600]);st=S.queue.shift();i=0;continue}
+   if(!st||i>=st.length-1){if(!S.queue.length){S.fit=null;S.queue=fitPlan(S.allBox||[200,150,800,600])}st=S.queue.shift();i=0;continue}
    const a=st[i],b=st[i+1],d=len(a,b)||1e-6,use=Math.min(d,budget,S.left*BASEW/S.skill.w);
    const p=[a[0]+(b[0]-a[0])*use/d,a[1]+(b[1]-a[1])*use/d];
    seg(a,p,S.skill.w);spend('op',use*S.skill.w/BASEW);budget-=use;
@@ -300,7 +328,7 @@ function npc(){
   }
   ui();requestAnimationFrame(step);
  };
- ui();setTimeout(step,300);
+ ui();$('badge').textContent='CPUが描いてる…';setTimeout(step,300);
  });
 }
 // ===== ギャル語講評：％とお題からテンプレートを組み合わせる（無料） =====
@@ -308,16 +336,17 @@ const R1=a=>a[Math.random()*a.length|0];
 function gal(p,pt,nt){
  const t=p>=80?0:p>=60?1:p>=41?2:p>=21?3:4;
  const op=[
-  [`は？${p}%とか優勝じゃん。完全に「${pt}」の絵なんだけど、NPCの「${nt}」どこ行ったし。`,`ちょ、${p}%！？圧勝すぎて草。相手の線まで「${pt}」の一部にしちゃってて、それな〜ってなった。`],
-  [`${p}%でまあ勝ちだね。「${pt}」感ちゃんと出てるじゃん、えらい。`,`勝ちは勝ち。でも${p}%って微妙にリードしてるだけだから、調子乗んなし。`],
-  [`${p}%対${100-p}%で、ほぼ引き分けじゃん。「${pt}」と「${nt}」が合体事故起こしてて、もはや新種の生き物。`,`五分五分すぎてウケる。どっちのお題か聞かれても、うちは「わからん」って即答するわ。`],
-  [`${p}%って負けてんじゃん。キャンバスほぼ「${nt}」に乗っ取られてるけど大丈夫そ？`,`「${pt}」描いたつもり？…ごめん、うちには「${nt}」にしか見えんかったわ。`],
-  [`は？${p}%？ほぼ「${nt}」の絵なんだけど。「${pt}」どこ？かくれんぼ中？`,`${p}%は惨敗すぎてぴえん超えてぱおん。NPCに完全にキャンバス持ってかれてるって。`]][t];
- const mid=[`線の勢いはマジ悪くない。`,`インクの使い方、ちょい雑じゃね？`,`相手の線に上書きするとか策士すぎ。`,`余白の使い方が謎すぎて逆にアート。`,`線がケンカしてて画面がカオス。`,`途中で迷ったのバレバレだよ〜。`];
- const cl=[`次はもっと攻めてこ？`,`まあ伸びしろしかないってことで。`,`知らんけど、うちは嫌いじゃない。`,`次は本気見せてよね、マジで。`,`以上、辛口審査員からでした〜。`];
- const ob=[`「${pt}」なら、もっと特徴を盛らないと伝わんないって。`,`ぶっちゃけ「${nt}」の線のほうが目立ってるの、悔しくない？`,`「${pt}」の一番わかりやすいとこ、ちゃんと考えて描いた？`,`この絵SNSに上げたら「何これ」ってコメント100件来るやつ。`,`でも線の重なり方はちょっとエモくて好き。`,`遠目で見たらワンチャンいけてる、近くで見たらアウト。`,`相手の線を利用しよっていう発想はアリ寄りのアリ。`,`線の太さ、もうちょい考えて使い分けたら化けるよ。`];
+  [`は？${p}%とか優勝じゃん。完全に「${pt}」の絵なんだけど、「${nt}」どこ行ったし。`,`ちょ、${p}%！？圧勝すぎて草。相手の線まで「${pt}」の一部にしちゃってて、それな〜ってなった。`,`${p}%はガチ勢。「${pt}」の圧が強すぎて、相手の線ただの背景になってるもん。`,`えぐ、${p}%。これはもう「${pt}」の公式イラストってことでよくない？`,`${p}%とか神すぎ。うちが審査員じゃなかったら拍手してたわ。いや、してるわ。`],
+  [`${p}%でまあ勝ちだね。「${pt}」感ちゃんと出てるじゃん、えらい。`,`勝ちは勝ち。でも${p}%って微妙にリードしてるだけだから、調子乗んなし。`,`${p}%か〜。「${pt}」っぽさはあるけど、「${nt}」の気配もまだ消えてないんよ。`,`なんだかんだ${p}%で勝ってるの、地味にすごくない？ちょっと見直した。`,`${p}%で勝ち！でもギリ「${pt}」って言える程度だから、そこんとこよろ。`],
+  [`${p}%対${100-p}%で、ほぼ引き分けじゃん。「${pt}」と「${nt}」が合体事故起こしてて、もはや新種の生き物。`,`五分五分すぎてウケる。どっちのお題か聞かれても、うちは「わからん」って即答するわ。`,`${p}%…って、どっちつかずの優柔不断な絵だね。キャンバスもモヤってるよ。`,`接戦すぎて逆にエモい。「${pt}」と「${nt}」が仲良く同居してるの、平和かよ。`,`${p}%。勝ってるとも負けてるとも言えない、一番コメントに困るやつ来た〜。`],
+  [`${p}%って負けてんじゃん。キャンバスほぼ「${nt}」に乗っ取られてるけど大丈夫そ？`,`「${pt}」描いたつもり？…ごめん、うちには「${nt}」にしか見えんかったわ。`,`${p}%はちょい悔しいやつ。あと一押しで「${pt}」になれたのに〜。`,`残念、${p}%。「${nt}」側の作戦勝ちって感じ。線の置き方がうまかったんよ、向こうが。`,`${p}%か…。「${pt}」の要素、どこかにはあるんだけど、探すのに3分かかった。`],
+  [`は？${p}%？ほぼ「${nt}」の絵なんだけど。「${pt}」どこ？かくれんぼ中？`,`${p}%は惨敗すぎてぴえん超えてぱおん。相手に完全にキャンバス持ってかれてるって。`,`${p}%…。それもう「${nt}」のアシスタントしてただけじゃん。お疲れ〜。`,`やば、${p}%。「${pt}」の存在感、空気より薄いんだけど。`,`${p}%はさすがに草も生えない。逆にどうやったらここまで負けれるの？才能？`]][t];
+ const mid=[`線の勢いはマジ悪くない。`,`インクの使い方、ちょい雑じゃね？`,`相手の線に上書きするとか策士すぎ。`,`余白の使い方が謎すぎて逆にアート。`,`線がケンカしてて画面がカオス。`,`途中で迷ったのバレバレだよ〜。`,`線がプルプルしてて、緊張してたのかなって思った。`,`大胆なとこと弱気なとこの差、激しすぎん？`,`細かいとこ描き込んでる割に、全体が迷子。`,`ぶっちゃけ線の数が多いだけで、伝わる情報は少なめ。`,`形のバランス、ちょい崩壊ぎみかも。`,`思いきりはいい。思いきり"だけ"はいい。`,`無駄な線が少ないのは普通に評価高い。`,`同じとこ何回もなぞってて、執念を感じる。`,`キャンバスの端っこ、もっと使ってよくない？`];
+ const ob=[`「${pt}」なら、もっと特徴を盛らないと伝わんないって。`,`ぶっちゃけ「${nt}」の線のほうが目立ってるの、悔しくない？`,`「${pt}」の一番わかりやすいとこ、ちゃんと考えて描いた？`,`この絵SNSに上げたら「何これ」ってコメント100件来るやつ。`,`でも線の重なり方はちょっとエモくて好き。`,`遠目で見たらワンチャンいけてる、近くで見たらアウト。`,`相手の線を利用しよっていう発想はアリ寄りのアリ。`,`線の太さ、もうちょい考えて使い分けたら化けるよ。`,`「${pt}」って言われたら、まず輪郭でしょ。輪郭が弱いのよ。`,`「${nt}」の線を「${pt}」のパーツに使えたら最強だったのに〜。`,`正直、目とか口とか一個あるだけで印象ガラッと変わるんよ。`,`相手の線、無視しすぎ。使えるもんは使お？`,`この線の迷い方、うちの元カレのLINEくらい読めない。`,`美術の先生に見せたら、たぶん5秒沈黙するやつ。`,`ここまで来ると、もはや現代アート枠でワンチャン売れる。`];
+ const cl=[`次はもっと攻めてこ？`,`まあ伸びしろしかないってことで。`,`知らんけど、うちは嫌いじゃない。`,`次は本気見せてよね、マジで。`,`以上、辛口審査員からでした〜。`,`はい、反省会は各自でよろ〜。`,`リベンジ待ってるから。逃げんなよ？`,`まあ今日のところはこれで勘弁してあげる。`,`うちの評価は厳しめだから、落ち込まなくていいよ。たぶん。`,`次この絵見たら、ちゃんと「${pt}」って言わせてね。`];
+ const pre=['','','てか、','正直、','まって、','ぶっちゃけ、'];
  const m=[...mid].sort(()=>Math.random()-.5);
- return R1(op)+m[0]+R1(ob)+(Math.random()<.6?m[1]:'')+R1(cl);
+ return R1(pre)+R1(op)+m[0]+R1(ob)+(Math.random()<.6?m[1]:'')+R1(cl);
 }
 function small(){return new Promise(r=>{const c=document.createElement('canvas');c.width=480;c.height=360;c.getContext('2d').drawImage(cv,0,0,480,360);c.toBlob(r,'image/jpeg',.6)})}
 let last=null;
@@ -429,12 +458,12 @@ function leaveNet(keepPanel){stopScan();clearInterval(N.timer);if(N.room)N.room.
 function hostStart(){
  if(!opPeer())return setNet('相手とつながっていません。');
  const a=pick(WORDS);let b=pick(WORDS);while(b===a)b=pick(WORDS);
- N.gid=gid8();N.start={k:'start',gid:N.gid,th:{host:a,guest:b}};N.turns={};N.sentT=-1;N.res=null;
+ N.gid=gid8();N.start={k:'start',gid:N.gid,th:{host:a,guest:b},cfg:{n:+$('setT').value||4,ink:+$('setI').value||4000}};N.turns={};N.sentT=-1;N.res=null;
  N.room.presence({gid:N.gid,seen:-1,res:null});
  emit('g',N.start);beginNet(N.start);
 }
 function beginNet(m){
- const me=N.role;start({mode:'net',my:m.th[me],op:m.th[me==='host'?'guest':'host'],first:me==='host'?'me':'op'});
+ const me=N.role,c=m.cfg||{},n=Math.max(1,Math.min(10,c.n|0||4)),ink=Math.max(500,Math.min(20000,+c.ink||4000));start({mode:'net',my:m.th[me],op:m.th[me==='host'?'guest':'host'],first:me==='host'?'me':'op',turns:n,total:ink});
 }
 function netStroke(pts){
  const t=S.t,tt=N.turns[t]||(N.turns[t]={mine:true,ch:[]});
@@ -479,7 +508,7 @@ function tryApply(t){
  if(!tt||!tt.end||t!==S.t||S.turn!=='op')return;
  for(let i=0;i<tt.end.n;i++)if(!tt.ch[i])return;
  const k=tt.end.ink, me=N.role==='host'?'h':'g', op=me==='h'?'g':'h';
- S.ink.me=Math.max(0,Math.min(TOTAL,+k[me]||0));S.ink.op=Math.max(0,Math.min(TOTAL,+k[op]||0));
+ S.ink.me=Math.max(0,Math.min(S.total,+k[me]||0));S.ink.op=Math.max(0,Math.min(S.total,+k[op]||0));
  N.room.presence({seen:t});advance();
 }
 async function netOnEnd(){
